@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIFEL FURNITURE | Premium Furniture Store</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --primary: #2C3E50;
+            --secondary: #D4A574;
+            --accent: #A8DADC;
+            --light: #F8F9FA;
+            --dark: #212529;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: var(--light); }
+        
+        /* Auth Modal */
+        .auth-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .auth-box {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 400px;
+            animation: slideUp 0.3s;
+        }
+        
+        @keyframes slideUp {
+            from { transform: translateY(30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        /* Dashboard */
+        .dashboard {
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .cart-sidebar {
+            position: fixed;
+            right: -400px;
+            top: 0;
+            width: 350px;
+            height: 100%;
+            background: white;
+            box-shadow: -5px 0 15px rgba(0,0,0,0.1);
+            transition: right 0.3s;
+            padding: 2rem;
+            z-index: 999;
+        }
+        
+        .cart-open { right: 0; }
+        
+        .product-card {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all 0.3s;
+            border: 1px solid #eee;
+        }
+        
+        .product-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav style="background: var(--primary); color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-size: 1.8rem; font-weight: bold;">
+            <span style="color: var(--secondary);">GIFEL</span> FURNITURE
+        </div>
+        <div>
+            <button onclick="toggleCart()" style="background: none; border: none; color: white; margin-right: 1rem;">
+                <i class="fas fa-shopping-cart"></i> Cart (<span id="cart-count">0</span>)
+            </button>
+            <button id="auth-btn" onclick="openAuth()" style="background: var(--secondary); color: white; border: none; padding: 0.8rem 1.5rem; border-radius: 8px;">
+                Sign In
+            </button>
+        </div>
+    </nav>
+
+    <!-- Auth Modal -->
+    <div class="auth-modal" id="authModal">
+        <div class="auth-box">
+            <h2 style="margin-bottom: 1.5rem; color: var(--primary);">Welcome to GIFEL</h2>
+            
+            <div id="signin-form">
+                <input type="email" id="email" placeholder="Email" style="width: 100%; padding: 1rem; margin-bottom: 1rem; border: 1px solid #ddd; border-radius: 8px;">
+                <input type="password" id="password" placeholder="Password" style="width: 100%; padding: 1rem; margin-bottom: 1rem; border: 1px solid #ddd; border-radius: 8px;">
+                <button onclick="signIn()" style="width: 100%; padding: 1rem; background: var(--primary); color: white; border: none; border-radius: 8px; margin-bottom: 1rem;">Sign In</button>
+                <p style="text-align: center;">Don't have account? <a href="#" onclick="showSignUp()" style="color: var(--secondary);">Sign Up</a></p>
+            </div>
+            
+            <div id="signup-form" style="display: none;">
+                <input type="text" id="name" placeholder="Full Name" style="width: 100%; padding: 1rem; margin-bottom: 1rem; border: 1px solid #ddd; border-radius: 8px;">
+                <input type="email" id="signup-email" placeholder="Email" style="width: 100%; padding: 1rem; margin-bottom: 1rem; border: 1px solid #ddd; border-radius: 8px;">
+                <input type="password" id="signup-password" placeholder="Password" style="width: 100%; padding: 1rem; margin-bottom: 1rem; border: 1px solid #ddd; border-radius: 8px;">
+                <button onclick="signUp()" style="width: 100%; padding: 1rem; background: var(--secondary); color: white; border: none; border-radius: 8px; margin-bottom: 1rem;">Create Account</button>
+                <p style="text-align: center;">Already have account? <a href="#" onclick="showSignIn()" style="color: var(--primary);">Sign In</a></p>
+            </div>
+            
+            <button onclick="closeAuth()" style="position: absolute; top: 1rem; right: 1rem; background: none; border: none; font-size: 1.5rem; color: #666;">×</button>
+        </div>
+    </div>
+
+    <!-- Cart Sidebar -->
+    <div class="cart-sidebar" id="cartSidebar">
+        <h2 style="margin-bottom: 2rem;">Your Cart</h2>
+        <div id="cart-items"></div>
+        <div style="position: absolute; bottom: 2rem; width: calc(100% - 4rem);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+                <span>Total:</span>
+                <span id="cart-total">$0</span>
+            </div>
+            <button onclick="checkout()" style="width: 100%; padding: 1rem; background: var(--secondary); color: white; border: none; border-radius: 8px;">Checkout</button>
+        </div>
+        <button onclick="toggleCart()" style="position: absolute; top: 1rem; right: 1rem; background: none; border: none; font-size: 1.5rem;">×</button>
+    </div>
+
+    <!-- Main Content -->
+    <div class="dashboard">
+        <!-- User Dashboard -->
+        <div id="user-dashboard" style="display: none;">
+            <h1 style="color: var(--primary); margin-bottom: 2rem;">Welcome, <span id="user-name"></span>!</h1>
+            <div style="background: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem;">
+                <h3 style="margin-bottom: 1rem;">Your Orders</h3>
+                <div id="user-orders"></div>
+            </div>
+        </div>
+
+        <!-- Product Dashboard -->
+        <h2 style="color: var(--primary); margin-bottom: 2rem;">Premium Furniture Collection</h2>
+        
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2rem;">
+            <!-- Product 1 -->
+            <div class="product-card">
+                <img src="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800" alt="Luxury Sofa" style="width: 100%; height: 200px; object-fit: cover;">
+                <div style="padding: 1.5rem;">
+                    <h3 style="margin-bottom: 0.5rem;">Velvet Luxury Sofa</h3>
+                    <p style="color: #666; margin-bottom: 1rem; font-size: 0.9rem;">Premium velvet with walnut frame. 3-seater.</p>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 1.5rem; font-weight: bold; color: var(--primary);">$899</span>
+                        <button onclick="addToCart(1, 'Velvet Luxury Sofa', 899)" style="background: var(--accent); color: var(--primary); border: none; padding: 0.8rem 1.5rem; border-radius: 8px;">Add to Cart</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Product 2 -->
+            <div class="product-card">
+                <img src="https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?ixlib=rb-4.0.3&auto=format&fit=crop&w=800" alt="Oak Table" style="width: 100%; height: 200px; object-fit: cover;">
+                <div style="padding: 1.5rem;">
+                    <h3 style="margin-bottom: 0.5rem;">Solid Oak Dining Table</h3>
+                    <p style="color: #666; margin-bottom: 1rem; font-size: 0.9rem;">Handcrafted oak, seats 8 people.</p>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 1.5rem; font-weight: bold; color: var(--primary);">$1,299</span>
+                        <button onclick="addToCart(2, 'Solid Oak Dining Table', 1299)" style="background: var(--accent); color: var(--primary); border: none; padding: 0.8rem 1.5rem; border-radius: 8px;">Add to Cart</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Product 3 -->
+            <div class="product-card">
+                <img src="https://images.unsplash.com/photo-1506898667547-42e22a46e125?ixlib=rb-4.0.3&auto=format&fit=crop&w=800" alt="King Bed" style="width: 100%; height: 200px; object-fit: cover;">
+                <div style="padding: 1.5rem;">
+                    <h3 style="margin-bottom: 0.5rem;">King Size Bed Frame</h3>
+                    <p style="color: #666; margin-bottom: 1rem; font-size: 0.9rem;">With storage drawers and premium headboard.</p>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 1.5rem; font-weight: bold; color: var(--primary);">$1,599</span>
+                        <button onclick="addToCart(3, 'King Size Bed Frame', 1599)" style="background: var(--accent); color: var(--primary); border: none; padding: 0.8rem 1.5rem; border-radius: 8px;">Add to Cart</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Product 4 -->
+            <div class="product-card">
+                <img src="https://images.unsplash.com/photo-1517705008128-361805f42e86?ixlib=rb-4.0.3&auto=format&fit=crop&w=800" alt="Leather Chair" style="width: 100%; height: 200px; object-fit: cover;">
+                <div style="padding: 1.5rem;">
+                    <h3 style="margin-bottom: 0.5rem;">Executive Leather Chair</h3>
+                    <p style="color: #666; margin-bottom: 1rem; font-size: 0.9rem;">Genuine leather with ergonomic design.</p>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 1.5rem; font-weight: bold; color: var(--primary);">$599</span>
+                        <button onclick="addToCart(4, 'Executive Leather Chair', 599)" style="background: var(--accent); color: var(--primary); border: none; padding: 0.8rem 1.5rem; border-radius: 8px;">Add to Cart</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUPABASE CONFIGURATION -->
+    <script>
+        // YOUR SUPABASE KEYS
+        const SUPABASE_URL = 'https://grusvkzbffmsehzbuppj.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdydXN2a3piZmZtc2VoemJ1cHBqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjU3NjMyMTEsImV4cCI6MjA4MTMzOTIxMX0.KZlalPaq7NvdI5rpj_mPiqrEUWkWmC7Ki2NSBo1lVIY';
+        
+        // Initialize Supabase
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        
+        // Cart State
+        let cart = JSON.parse(localStorage.getItem('gifel-cart')) || [];
+        let user = JSON.parse(localStorage.getItem('gifel-user')) || null;
+        
+        // On Load
+        document.addEventListener('DOMContentLoaded', function() {
+            updateCartDisplay();
+            checkAuth();
+        });
+        
+        // Auth Functions
+        function openAuth() {
+            if(user) {
+                logout();
+                return;
+            }
+            document.getElementById('authModal').style.display = 'flex';
+        }
+        
+        function closeAuth() {
+            document.getElementById('authModal').style.display = 'none';
+        }
+        
+        function showSignUp() {
+            document.getElementById('signin-form').style.display = 'none';
+            document.getElementById('signup-form').style.display = 'block';
+        }
+        
+        function showSignIn() {
+            document.getElementById('signup-form').style.display = 'none';
+            document.getElementById('signin-form').style.display = 'block';
+        }
+        
+        async function signUp() {
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('signup-email').value;
+            const password = document.getElementById('signup-password').value;
+            
+            if(!name || !email || !password) {
+                alert('Please fill all fields');
+                return;
+            }
+            
+            try {
+                const { data, error } = await supabase.auth.signUp({
+                    email: email,
+                    password: password,
+                    options: {
+                        data: { full_name: name }
+                    }
+                });
+                
+                if(error) throw error;
+                
+                alert('Account created! Check email for verification.');
+                closeAuth();
+                showSignIn();
+                
+            } catch(error) {
+                alert('Error: ' + error.message);
+            }
+        }
+        
+        async function signIn() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            
+            if(!email || !password) {
+                alert('Please enter email and password');
+                return;
+            }
+            
+            try {
+                const { data, error } = await supabase.auth.signInWithPassword({
+                    email: email,
+                    password: password
+                });
+                
+                if(error) throw error;
+                
+                user = data.user;
+                localStorage.setItem('gifel-user', JSON.stringify(user));
+                updateAuthUI();
+                closeAuth();
+                
+            } catch(error) {
+                alert('Error: ' + error.message);
+            }
+        }
+        
+        function logout() {
+            user = null;
+            localStorage.removeItem('gifel-user');
+            updateAuthUI();
+        }
+        
+        function checkAuth() {
+            supabase.auth.getSession().then(({ data: { session } }) => {
+                if(session) {
+                    user = session.user;
+                    localStorage.setItem('gifel-user', JSON.stringify(user));
+                    loadUserOrders(); // LOAD ORDERS WHEN USER LOGS IN
+                }
+                updateAuthUI();
+            });
+        }
+        
+        function updateAuthUI() {
+            const authBtn = document.getElementById('auth-btn');
+            const userDashboard = document.getElementById('user-dashboard');
+            
+            if(user) {
+                authBtn.innerHTML = '<i class="fas fa-user"></i> Logout';
+                authBtn.onclick = logout;
+                userDashboard.style.display = 'block';
+                document.getElementById('user-name').textContent = 
+                    user.user_metadata?.full_name || user.email;
+            } else {
+                authBtn.innerHTML = 'Sign In';
+                authBtn.onclick = openAuth;
+                userDashboard.style.display = 'none';
+            }
+        }
+        
+        // Cart Functions
+        function addToCart(id, name, price) {
+            if(!user) {
+                alert('Please sign in to add to cart');
+                openAuth();
+                return;
+            }
+            
+            const existing = cart.find(item => item.id === id);
+            if(existing) {
+                existing.quantity++;
+            } else {
+                cart.push({ id, name, price, quantity: 1 });
+            }
+            
+            saveCart();
+            updateCartDisplay();
+            
+            // Show notification
+            const notification = document.createElement('div');
+            notification.style.cssText = 'position: fixed; bottom: 20px; right: 20px; background: var(--secondary); color: white; padding: 1rem; border-radius: 8px; z-index: 1000;';
+            notification.innerHTML = `Added ${name} to cart!`;
+            document.body.appendChild(notification);
+            setTimeout(() => notification.remove(), 3000);
+        }
+        
+        function saveCart() {
+            localStorage.setItem('gifel-cart', JSON.stringify(cart));
+        }
+        
+        function updateCartDisplay() {
+            document.getElementById('cart-count').textContent = 
+                cart.reduce((sum, item) => sum + item.quantity, 0);
+            
+            const cartItems = document.getElementById('cart-items');
+            const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            
+            document.getElementById('cart-total').textContent = '$' + total;
+            
+            cartItems.innerHTML = cart.map(item => `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid #eee;">
+                    <div>
+                        <div style="font-weight: bold;">${item.name}</div>
+                        <div style="color: #666; font-size: 0.9rem;">$${item.price} × ${item.quantity}</div>
+                    </div>
+                    <div style="font-weight: bold;">$${item.price * item.quantity}</div>
+                </div>
+            `).join('');
+        }
+        
+        function toggleCart() {
+            if(!user) {
+                alert('Please sign in to view cart');
+                openAuth();
+                return;
+            }
+            
+            const sidebar = document.getElementById('cartSidebar');
+            sidebar.classList.toggle('cart-open');
+        }
+        
+        // UPDATED CHECKOUT FUNCTION - SAVES TO SUPABASE
+        async function checkout() {
+            if(cart.length === 0) {
+                alert('Your cart is empty');
+                return;
+            }
+            
+            if(!user) {
+                alert('Please sign in to checkout');
+                return;
+            }
+            
+            try {
+                const orderData = {
+                    user_id: user.id,
+                    items: cart,
+                    total: cart.reduce((sum, item) => sum + (item.price * item.quantity), 0),
+                    status: 'confirmed'
+                };
+                
+                // Save to Supabase
+                const { data, error } = await supabase
+                    .from('orders')
+                    .insert([orderData]);
+                
+                if(error) throw error;
+                
+                // Show success
+                alert(`✅ Order confirmed! Total: $${orderData.total}\nOrder #${data[0].id}`);
+                
+                // Clear cart
+                cart = [];
+                saveCart();
+                updateCartDisplay();
+                toggleCart();
+                
+                // Refresh orders in dashboard
+                loadUserOrders();
+                
+            } catch(error) {
+                alert('Order failed: ' + error.message);
+            }
+        }
+        
+        // LOAD USER ORDERS FUNCTION
+        async function loadUserOrders() {
+            if(!user) return;
+            
+            try {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('*')
+                    .eq('user_id', user.id)
+                    .order('created_at', { ascending: false });
+                
+                if(error) throw error;
+                
+                const ordersDiv = document.getElementById('user-orders');
+                if(data.length === 0) {
+                    ordersDiv.innerHTML = '<p>No orders yet.</p>';
+                    return;
+                }
+                
+                ordersDiv.innerHTML = data.map(order => `
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <div style="display: flex; justify-content: space-between;">
+                            <strong>Order #${order.id}</strong>
+                            <span>$${order.total}</span>
+                        </div>
+                        <div style="color: #666; font-size: 0.9rem; margin-top: 0.5rem;">
+                            ${new Date(order.created_at).toLocaleDateString()} • ${order.status}
+                        </div>
+                    </div>
+                `).join('');
+                
+            } catch(error) {
+                console.error('Error loading orders:', error);
+            }
+        }
+    </script>
+</body>
+      </html>
